@@ -1,0 +1,108 @@
+networks:
+  cloudfind-net:
+    driver: bridge
+
+volumes:
+  mysql-data:
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password_change_me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cloudfind}
+      MYSQL_USER: ${MYSQL_USER:-cloudfind}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-cloudfind_password}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - cloudfind-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      auth_service:
+        condition: service_started
+      item_service:
+        condition: service_started
+      search_service:
+        condition: service_started
+      notification_service:
+        condition: service_started
+    networks:
+      - cloudfind-net
+
+  auth_service:
+    build:
+      context: .
+      dockerfile: auth_service/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8001"
+    env_file:
+      - .env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cloudfind-net
+
+  item_service:
+    build:
+      context: .
+      dockerfile: item_service/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8002"
+    env_file:
+      - .env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cloudfind-net
+
+  search_service:
+    build:
+      context: .
+      dockerfile: search_service/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8003"
+    env_file:
+      - .env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cloudfind-net
+
+  notification_service:
+    build:
+      context: .
+      dockerfile: notification_service/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8004"
+    env_file:
+      - .env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cloudfind-net

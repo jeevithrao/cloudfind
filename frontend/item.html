@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Item Detail — CloudFind</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="main-nav"></nav>
+<div id="toast"></div>
+
+<div class="container page">
+  <div id="content"><div class="spinner"></div></div>
+</div>
+
+<script src="/api.js"></script>
+<script>
+buildNav('');
+
+const itemId = new URLSearchParams(location.search).get('id');
+if (!itemId) window.location.href = '/';
+
+async function loadItem() {
+  const content = document.getElementById('content');
+  try {
+    const [item, matchData] = await Promise.all([
+      apiFetch(`${API.items}/${itemId}`),
+      apiFetch(`${API.search}/match/${itemId}`).catch(() => ({ matches: [] }))
+    ]);
+
+    const user = getUser();
+    const isOwner = user && user.id === item.user_id;
+
+    content.innerHTML = `
+      <div style="max-width:720px;margin:0 auto">
+        <a href="javascript:history.back()" style="color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:6px;margin-bottom:24px">← Back</a>
+
+        <div class="card" style="margin-bottom:24px">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+            <div>
+              <span class="badge badge-${item.status}" style="margin-bottom:10px;display:inline-block">${item.status}</span>
+              <h1 class="font-display" style="font-size:26px;font-weight:700">${escHtml(item.title)}</h1>
+            </div>
+            ${isOwner ? `
+            <div style="display:flex;gap:8px">
+              <a href="/post-item.html?edit=${item.id}" class="btn btn-ghost" style="font-size:13px">Edit</a>
+              <button class="btn btn-danger" style="font-size:13px" onclick="doDelete()">Delete</button>
+            </div>` : ''}
+          </div>
+
+          <p style="color:var(--text);line-height:1.7;margin-bottom:24px;font-size:15px">${escHtml(item.description)}</p>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin-bottom:24px">
+            <div style="background:var(--surface2);border-radius:10px;padding:14px">
+              <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Category</div>
+              <div style="font-weight:500;text-transform:capitalize">${item.category.replace('_',' ')}</div>
+            </div>
+            <div style="background:var(--surface2);border-radius:10px;padding:14px">
+              <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Location</div>
+              <div style="font-weight:500">${escHtml(item.location)}</div>
+            </div>
+            <div style="background:var(--surface2);border-radius:10px;padding:14px">
+              <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Date</div>
+              <div style="font-weight:500">${formatDate(item.date)}</div>
+            </div>
+            <div style="background:var(--surface2);border-radius:10px;padding:14px">
+              <div style="font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Posted</div>
+              <div style="font-weight:500">${timeAgo(item.created_at)}</div>
+            </div>
+          </div>
+
+          ${item.status !== 'claimed' && !isOwner && isLoggedIn() ? `
+          <div style="background:rgba(108,99,255,0.08);border:1px solid rgba(108,99,255,0.25);border-radius:10px;padding:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+            <div>
+              <div style="font-weight:600;margin-bottom:2px">Is this your item?</div>
+              <div style="font-size:13px;color:var(--muted)">Mark it as claimed to let others know it's been returned.</div>
+            </div>
+            <button class="btn btn-success" onclick="doClaim()">Mark as Claimed</button>
+          </div>` : ''}
+
+          ${item.status === 'claimed' ? `
+          <div style="background:rgba(122,127,150,0.1);border:1px solid var(--border);border-radius:10px;padding:16px;text-align:center;color:var(--muted)">
+            ✅ This item has been claimed and returned to its owner.
+          </div>` : ''}
+        </div>
+
+        ${matchData.matches && matchData.matches.length ? `
+        <div>
+          <h2 class="font-display" style="font-size:18px;font-weight:700;margin-bottom:16px">
+            Potential matches <span style="font-size:13px;color:var(--accent);font-weight:400">${matchData.matches.length} found</span>
+          </h2>
+          <div class="items-grid">${matchData.matches.map(m => itemCard(m)).join('')}</div>
+        </div>` : ''}
+      </div>
+    `;
+  } catch(e) {
+    content.innerHTML = `<div class="empty"><div class="empty-icon">😕</div><h3>Item not found</h3><p>${e.message}</p><a href="/" class="btn btn-ghost" style="margin-top:16px">Go Home</a></div>`;
+  }
+}
+
+async function doDelete() {
+  if (!confirm('Delete this item? This cannot be undone.')) return;
+  try {
+    await apiFetch(`${API.items}/${itemId}`, { method: 'DELETE' });
+    showToast('Item deleted');
+    setTimeout(() => window.location.href = '/my-items.html', 1000);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function doClaim() {
+  try {
+    await apiFetch(`${API.items}/${itemId}/claim`, { method: 'PUT' });
+    showToast('Item marked as claimed!');
+    setTimeout(() => loadItem(), 800);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+loadItem();
+</script>
+</body>
+</html>

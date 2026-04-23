@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Notifications — CloudFind</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="main-nav"></nav>
+<div id="toast"></div>
+
+<div class="container page">
+  <div style="max-width:680px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;flex-wrap:wrap;gap:12px">
+      <div class="page-header" style="margin:0">
+        <h1>Notifications</h1>
+        <p id="unread-sub">Loading...</p>
+      </div>
+      <button class="btn btn-ghost" style="font-size:13px" onclick="markAllRead()">Mark all read</button>
+    </div>
+
+    <div id="notif-list"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<script src="/api.js"></script>
+<script>
+if (!isLoggedIn()) window.location.href = '/login.html';
+buildNav('');
+
+let notifications = [];
+
+async function loadNotifications() {
+  try {
+    const data = await apiFetch(`${API.notify}/me`);
+    notifications = data.notifications || [];
+    // Fixed: API returns unread_count not unread
+    const unread = data.unread_count || 0;
+    document.getElementById('unread-sub').textContent = unread > 0 ? `${unread} unread` : 'All caught up';
+    render();
+  } catch(e) {
+    document.getElementById('notif-list').innerHTML = `<p style="color:var(--muted)">Could not load notifications.</p>`;
+  }
+}
+
+function render() {
+  const list = document.getElementById('notif-list');
+  if (!notifications.length) {
+    list.innerHTML = `<div class="empty"><div class="empty-icon">🔔</div><h3>No notifications yet</h3><p>We'll notify you when someone posts a matching item.</p></div>`;
+    return;
+  }
+  list.innerHTML = notifications.map(n => `
+    <div onclick="openNotif('${n.id}', '${n.item_id || ''}')" style="
+      background:var(--surface);
+      border:1px solid ${n.read ? 'var(--border)' : 'rgba(108,99,255,0.4)'};
+      border-radius:12px; padding:18px 20px; margin-bottom:12px;
+      cursor:pointer; transition:border-color 0.2s;
+      ${!n.read ? 'background:rgba(108,99,255,0.06)' : ''}
+    ">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0;background:${n.read ? 'var(--border)' : 'var(--accent)'}"></div>
+          <div>
+            <p style="font-size:14px;line-height:1.6">${escHtml(n.message)}</p>
+            <span style="font-size:12px;color:var(--muted)">${timeAgo(n.created_at)}</span>
+          </div>
+        </div>
+        ${n.item_id ? `<span style="font-size:12px;color:var(--accent);flex-shrink:0">View →</span>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function openNotif(id, itemId) {
+  // Fixed: route is /notify/read/{id} (matches backend)
+  try { await apiFetch(`${API.notify}/read/${id}`, { method: 'PUT' }); } catch(_) {}
+  if (itemId) window.location.href = `/item.html?id=${itemId}`;
+  else {
+    const n = notifications.find(x => x.id === id);
+    if (n) n.read = true;
+    render();
+  }
+}
+
+async function markAllRead() {
+  try {
+    await apiFetch(`${API.notify}/read-all`, { method: 'PUT' });
+    notifications.forEach(n => n.read = true);
+    document.getElementById('unread-sub').textContent = 'All caught up';
+    render();
+    showToast('All notifications marked as read');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+loadNotifications();
+</script>
+</body>
+</html>

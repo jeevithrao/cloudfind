@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CloudFind — Lost & Found Portal</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="main-nav"></nav>
+<div id="toast"></div>
+
+<!-- HERO -->
+<section style="padding:64px 0 48px;background:linear-gradient(180deg,rgba(108,99,255,0.06) 0%,transparent 100%);border-bottom:1px solid var(--border)">
+  <div class="container" style="text-align:center">
+    <div style="display:inline-block;background:rgba(108,99,255,0.1);border:1px solid rgba(108,99,255,0.3);border-radius:20px;padding:4px 14px;font-size:12px;color:var(--accent);font-weight:600;letter-spacing:0.5px;margin-bottom:20px">COLLEGE CAMPUS LOST & FOUND</div>
+    <h1 class="font-display" style="font-size:clamp(36px,6vw,60px);font-weight:800;line-height:1.1;margin-bottom:16px">
+      Find what's lost.<br><span style="color:var(--accent)">Return what's found.</span>
+    </h1>
+    <p style="color:var(--muted);font-size:17px;max-width:480px;margin:0 auto 32px">A microservices-powered lost and found portal for your campus community.</p>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+      <a href="/post-item.html?type=lost" class="btn btn-primary" style="font-size:15px;padding:12px 28px">Report Lost Item</a>
+      <a href="/post-item.html?type=found" class="btn btn-success" style="font-size:15px;padding:12px 28px">Report Found Item</a>
+      <a href="/search.html" class="btn btn-ghost" style="font-size:15px;padding:12px 28px">Search Items</a>
+    </div>
+  </div>
+</section>
+
+<!-- STATS -->
+<div class="container" style="padding-top:40px">
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:40px">
+    <div class="card" style="text-align:center;padding:20px">
+      <div class="font-display" style="font-size:32px;font-weight:800;color:var(--danger)" id="stat-lost">—</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">Lost items</div>
+    </div>
+    <div class="card" style="text-align:center;padding:20px">
+      <div class="font-display" style="font-size:32px;font-weight:800;color:var(--accent2)" id="stat-found">—</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">Found items</div>
+    </div>
+    <div class="card" style="text-align:center;padding:20px">
+      <div class="font-display" style="font-size:32px;font-weight:800;color:var(--muted)" id="stat-claimed">—</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px">Reunited</div>
+    </div>
+  </div>
+
+  <!-- QUICK SEARCH -->
+  <div class="card" style="margin-bottom:40px;padding:20px">
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <input id="q-input" placeholder="Search items... e.g. blue wallet, iPhone" style="flex:1;min-width:200px">
+      <select id="q-cat" style="width:180px">
+        <option value="">All categories</option>
+        <option value="wallet">Wallet</option>
+        <option value="phone">Phone</option>
+        <option value="keys">Keys</option>
+        <option value="id_card">ID Card</option>
+        <option value="bag">Bag</option>
+        <option value="laptop">Laptop</option>
+        <option value="tablet">Tablet</option>
+        <option value="watch">Watch</option>
+        <option value="jewelry">Jewelry</option>
+        <option value="documents">Documents</option>
+        <option value="umbrella">Umbrella</option>
+        <option value="other">Other</option>
+      </select>
+      <button class="btn btn-primary" onclick="quickSearch()">Search</button>
+    </div>
+  </div>
+
+  <!-- RECENT LOST -->
+  <div style="margin-bottom:48px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h2 class="font-display" style="font-size:20px;font-weight:700">Recently Lost</h2>
+      <a href="/search.html?status=lost" style="font-size:13px;color:var(--accent)">View all →</a>
+    </div>
+    <div class="items-grid" id="lost-grid"><div class="spinner"></div></div>
+  </div>
+
+  <!-- RECENT FOUND -->
+  <div style="margin-bottom:48px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h2 class="font-display" style="font-size:20px;font-weight:700">Recently Found</h2>
+      <a href="/search.html?status=found" style="font-size:13px;color:var(--accent)">View all →</a>
+    </div>
+    <div class="items-grid" id="found-grid"><div class="spinner"></div></div>
+  </div>
+</div>
+
+<script src="/api.js"></script>
+<script>
+buildNav('home');
+
+// Fixed: fetch each status separately to get accurate totals, not rely on paginated list
+async function loadStats() {
+  try {
+    const [lostData, foundData, claimedData] = await Promise.all([
+      apiFetch(`${API.items}/list?status=lost&per_page=5`),
+      apiFetch(`${API.items}/list?status=found&per_page=5`),
+      apiFetch(`${API.items}/list?status=claimed&per_page=5`)
+    ]);
+    document.getElementById('stat-lost').textContent = lostData.total ?? '—';
+    document.getElementById('stat-found').textContent = foundData.total ?? '—';
+    document.getElementById('stat-claimed').textContent = claimedData.total ?? '—';
+  } catch(e) {}
+}
+
+async function loadRecent(status, gridId) {
+  const grid = document.getElementById(gridId);
+  try {
+    const data = await apiFetch(`${API.items}/list?status=${status}&per_page=6`);
+    const items = data.items || [];
+    if (!items.length) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">${status==='lost'?'😔':'📦'}</div><h3>No ${status} items yet</h3><p>Be the first to report one.</p></div>`;
+      return;
+    }
+    grid.innerHTML = items.map(i => itemCard(i)).join('');
+  } catch(e) {
+    grid.innerHTML = `<p style="color:var(--muted)">Could not load items.</p>`;
+  }
+}
+
+function quickSearch() {
+  const q = document.getElementById('q-input').value.trim();
+  const cat = document.getElementById('q-cat').value;
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (cat) params.set('category', cat);
+  window.location.href = `/search.html?${params}`;
+}
+
+document.getElementById('q-input').addEventListener('keydown', e => { if (e.key === 'Enter') quickSearch(); });
+
+loadStats();
+loadRecent('lost', 'lost-grid');
+loadRecent('found', 'found-grid');
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Report Item — CloudFind</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="main-nav"></nav>
+<div id="toast"></div>
+
+<div class="container page">
+  <div style="max-width:600px;margin:0 auto">
+    <div class="page-header">
+      <h1 id="page-title">Report Item</h1>
+      <p id="page-sub" style="color:var(--muted)">Fill in the details below</p>
+    </div>
+
+    <div id="type-toggle" style="display:flex;gap:8px;margin-bottom:28px">
+      <button class="btn" id="btn-lost" onclick="setType('lost')" style="flex:1">I Lost Something</button>
+      <button class="btn" id="btn-found" onclick="setType('found')" style="flex:1">I Found Something</button>
+    </div>
+
+    <div class="card" style="padding:28px">
+      <div class="form-group">
+        <label>Item title *</label>
+        <input id="f-title" placeholder="e.g. Blue leather wallet, iPhone 14 black">
+      </div>
+      <div class="form-group">
+        <label>Description *</label>
+        <textarea id="f-desc" placeholder="Describe the item in detail — colour, brand, any identifying marks..."></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="form-group">
+          <label>Category *</label>
+          <select id="f-cat">
+            <option value="">Select category</option>
+            <option value="wallet">Wallet</option>
+            <option value="phone">Phone</option>
+            <option value="keys">Keys</option>
+            <option value="id_card">ID Card</option>
+            <option value="bag">Bag</option>
+            <option value="laptop">Laptop</option>
+            <option value="tablet">Tablet</option>
+            <option value="watch">Watch</option>
+            <option value="jewelry">Jewelry</option>
+            <option value="documents">Documents</option>
+            <option value="umbrella">Umbrella</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="f-date">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Location *</label>
+        <input id="f-location" placeholder="e.g. Library Block B, Canteen near Gate 2">
+      </div>
+      <div style="display:flex;gap:12px;margin-top:8px">
+        <button class="btn btn-primary" style="flex:1" onclick="submitItem()" id="submit-btn">Submit Report</button>
+        <a href="/" class="btn btn-ghost">Cancel</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/api.js"></script>
+<script>
+if (!isLoggedIn()) window.location.href = '/login.html';
+buildNav('post');
+
+const params = new URLSearchParams(location.search);
+let currentType = params.get('type') || 'lost';
+let editId = params.get('edit') || null;
+
+document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+
+function setType(t) {
+  currentType = t;
+  const btnLost = document.getElementById('btn-lost');
+  const btnFound = document.getElementById('btn-found');
+  if (t === 'lost') {
+    btnLost.className = 'btn btn-danger'; btnFound.className = 'btn btn-ghost';
+    document.getElementById('page-title').textContent = 'Report Lost Item';
+    document.getElementById('page-sub').textContent = 'Tell the community what you lost';
+  } else {
+    btnFound.className = 'btn btn-success'; btnLost.className = 'btn btn-ghost';
+    document.getElementById('page-title').textContent = 'Report Found Item';
+    document.getElementById('page-sub').textContent = 'Help someone get their item back';
+  }
+}
+
+async function loadEdit() {
+  if (!editId) return;
+  document.getElementById('type-toggle').style.display = 'none';
+  document.getElementById('page-title').textContent = 'Edit Item';
+  document.getElementById('page-sub').textContent = 'Update your report';
+  document.getElementById('submit-btn').textContent = 'Save Changes';
+  try {
+    const item = await apiFetch(`${API.items}/${editId}`);
+    currentType = item.status;
+    document.getElementById('f-title').value = item.title;
+    document.getElementById('f-desc').value = item.description;
+    document.getElementById('f-cat').value = item.category;
+    document.getElementById('f-date').value = item.date;
+    document.getElementById('f-location').value = item.location;
+  } catch(e) { showToast('Could not load item', 'error'); }
+}
+
+async function submitItem() {
+  const title       = document.getElementById('f-title').value.trim();
+  const description = document.getElementById('f-desc').value.trim();
+  const category    = document.getElementById('f-cat').value;
+  const date        = document.getElementById('f-date').value;
+  const location    = document.getElementById('f-location').value.trim();
+
+  if (!title || !description || !category || !date || !location) {
+    showToast('Please fill in all fields', 'error'); return;
+  }
+
+  const btn = document.getElementById('submit-btn');
+  btn.textContent = 'Submitting...'; btn.disabled = true;
+
+  const body = JSON.stringify({ title, description, category, date, location });
+
+  try {
+    let item;
+    if (editId) {
+      item = await apiFetch(`${API.items}/${editId}`, { method: 'PUT', body });
+      showToast('Item updated!');
+    } else {
+      item = await apiFetch(`${API.items}/${currentType}`, { method: 'POST', body });
+      showToast('Item reported successfully!');
+      fetch(`${API.notify}/check-matches?item_id=${item.id}&owner_id=${getUser().id}`, { method: 'POST' }).catch(() => {});
+    }
+    setTimeout(() => window.location.href = `/item.html?id=${item.id}`, 900);
+  } catch(e) {
+    showToast(e.message, 'error');
+    btn.textContent = editId ? 'Save Changes' : 'Submit Report';
+    btn.disabled = false;
+  }
+}
+
+setType(currentType);
+loadEdit();
+</script>
+</body>
+</html>

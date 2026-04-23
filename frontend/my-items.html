@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>My Items — CloudFind</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav id="main-nav"></nav>
+<div id="toast"></div>
+
+<div class="container page">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:32px;flex-wrap:wrap;gap:16px">
+    <div class="page-header" style="margin:0">
+      <h1>My Items</h1>
+      <p>All your lost & found reports</p>
+    </div>
+    <div style="display:flex;gap:10px">
+      <a href="/post-item.html?type=lost" class="btn btn-danger" style="font-size:13px">+ Report Lost</a>
+      <a href="/post-item.html?type=found" class="btn btn-success" style="font-size:13px">+ Report Found</a>
+    </div>
+  </div>
+
+  <!-- FILTER TABS -->
+  <div style="display:flex;gap:8px;margin-bottom:24px">
+    <button class="btn btn-ghost active-tab" id="tab-all"   onclick="setFilter('all')"    style="font-size:13px">All</button>
+    <button class="btn btn-ghost"             id="tab-lost"  onclick="setFilter('lost')"   style="font-size:13px">Lost</button>
+    <button class="btn btn-ghost"             id="tab-found" onclick="setFilter('found')"  style="font-size:13px">Found</button>
+    <button class="btn btn-ghost"             id="tab-claimed" onclick="setFilter('claimed')" style="font-size:13px">Claimed</button>
+  </div>
+
+  <div class="items-grid" id="items-grid"><div class="spinner"></div></div>
+</div>
+
+<style>
+  .active-tab { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+</style>
+
+<script src="/api.js"></script>
+<script>
+if (!isLoggedIn()) window.location.href = '/login.html';
+buildNav('mine');
+
+let allItems = [];
+let currentFilter = 'all';
+
+async function loadMyItems() {
+  try {
+    const data = await apiFetch(`${API.items}/my`);
+    allItems = data.items || [];
+    render();
+  } catch(e) {
+    document.getElementById('items-grid').innerHTML = `<p style="color:var(--muted)">Could not load your items.</p>`;
+  }
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  ['all','lost','found','claimed'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('active-tab', t === f);
+  });
+  render();
+}
+
+function render() {
+  const grid = document.getElementById('items-grid');
+  const filtered = currentFilter === 'all' ? allItems : allItems.filter(i => i.status === currentFilter);
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📭</div><h3>No items here</h3><p>${currentFilter === 'all' ? "You haven't reported anything yet." : `No ${currentFilter} items.`}</p><a href="/post-item.html" class="btn btn-primary" style="margin-top:16px">Report an Item</a></div>`;
+    return;
+  }
+  grid.innerHTML = filtered.map(i => itemCard(i, { showActions: true })).join('');
+}
+
+async function deleteItem(id) {
+  if (!confirm('Delete this item?')) return;
+  try {
+    await apiFetch(`${API.items}/${id}`, { method: 'DELETE' });
+    showToast('Item deleted');
+    allItems = allItems.filter(i => i.id !== id);
+    render();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function claimItem(id) {
+  try {
+    await apiFetch(`${API.items}/${id}/claim`, { method: 'PUT' });
+    showToast('Marked as claimed!');
+    const idx = allItems.findIndex(i => i.id === id);
+    if (idx > -1) allItems[idx].status = 'claimed';
+    render();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+loadMyItems();
+</script>
+</body>
+</html>
